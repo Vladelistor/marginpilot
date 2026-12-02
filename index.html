@@ -26,7 +26,7 @@ button{padding:12px 16px;background:var(--brand);color:white;border:0;border-rad
 </style>
 </head>
 <body>
-<header><a class="brand" href="/">MARGINPILOT</a><nav aria-label="Main navigation"><a href="#how">How it works</a><a href="/pro.html">Detailed quote builder</a><a href="/privacy.html">Privacy</a></nav></header>
+<header><a class="brand" href="/">MARGINPILOT</a><nav aria-label="Main navigation"><a href="#how">How it works</a><a href="/pro.html">Detailed quote builder</a><a href="/hourly-rate.html">Hourly rate calculator</a><a href="/privacy.html">Privacy</a></nav></header>
 <main>
 <section class="hero"><div class="eyebrow">FREE FREELANCE PRICING TOOL</div><h1>Price your next project with confidence.</h1><p class="lead">Turn your estimated hours and project costs into a quote that accounts for expenses, a contingency buffer and payment processing fees. No account or spreadsheet required.</p></section>
 <section class="layout" aria-label="Project quote calculator">
@@ -40,7 +40,7 @@ button{padding:12px 16px;background:var(--brand);color:white;border:0;border-rad
 <button id="b" type="button">Download estimate (.txt)</button>
 <p class="note">Estimate only. Taxes and fixed transaction fees are not included. Change the assumptions to match your situation.</p>
 </div>
-<aside class="panel"><h2>What the estimate includes</h2><ul><li>Your target earnings for the estimated hours</li><li>Direct project expenses</li><li>A contingency buffer for uncertainty</li><li>A gross-up for the percentage payment fee</li></ul><p class="muted">The calculation is performed locally in your browser. This page does not send your figures to a server.</p><a class="cta" href="/pro.html">Build an itemized client quote</a><p class="note">The detailed builder is currently free to preview.</p></aside>
+<aside class="panel"><h2>What the estimate includes</h2><ul><li>Your target earnings for the estimated hours</li><li>Direct project expenses</li><li>A contingency buffer for uncertainty</li><li>A gross-up for the percentage payment fee</li></ul><p class="muted">The calculation is performed locally in your browser. This page does not send your figures to a server.</p><p><a href="/hourly-rate.html">Calculate your sustainable hourly rate →</a></p><a class="cta" href="/pro.html">Build an itemized client quote</a><p class="note">The detailed builder is currently free to preview.</p></aside>
 </section>
 <section id="how"><h2>How MarginPilot works</h2><div class="features">
 <article class="feature"><h3>1. Estimate the work</h3><p>Enter realistic hours and the hourly earnings you want to achieve.</p></article>
@@ -54,7 +54,7 @@ button{padding:12px 16px;background:var(--brand);color:white;border:0;border-rad
 <article class="faq"><h3>How should I choose a contingency?</h3><p>Use a buffer that reflects uncertainty, scope clarity and project risk. It is an assumption, not a guaranteed reserve.</p></article>
 </div></section>
 </main>
-<footer><p>MarginPilot is a planning tool, not accounting, tax or legal advice. Verify all assumptions before issuing a client quote.</p><p><a href="/privacy.html">Privacy</a> · <a href="/pro.html">Detailed quote builder</a></p></footer>
+<footer><p>MarginPilot is a planning tool, not accounting, tax or legal advice. Verify all assumptions before issuing a client quote.</p><p><a href="/privacy.html">Privacy</a> · <a href="/pro.html">Detailed quote builder</a> · <a href="/hourly-rate.html">Hourly rate calculator</a></p></footer>
 <script>
 let quote=0;const $=id=>document.getElementById(id);function calc(){const [h,r,e,c,f]=['h','r','e','c','f'].map(id=>$(id).valueAsNumber);const valid=[h,r,e,c,f].every(Number.isFinite)&&[h,r,e,c,f].every(n=>n>=0)&&f<100;const b=$('b');if(!valid){$('o').textContent='Enter valid non-negative values; fee must be below 100%.';$('breakdown').textContent='';b.disabled=true;return}const labor=h*r,base=labor+e,buffer=base*c/100,preFee=base+buffer;quote=preFee/(1-f/100);const fee=quote*f/100;$('o').textContent='Suggested quote: $'+quote.toFixed(2);$('breakdown').textContent='Labor $'+labor.toFixed(2)+' + expenses $'+e.toFixed(2)+' + buffer $'+buffer.toFixed(2)+'; estimated processing fee $'+fee.toFixed(2)+'.';b.disabled=false}document.querySelectorAll('input').forEach(x=>x.addEventListener('input',calc));$('b').addEventListener('click',()=>{const text='MarginPilot project estimate\nSuggested quote: $'+quote.toFixed(2)+'\nHours: '+$('h').value+'\nHourly rate: $'+$('r').value+'\nExpenses: $'+$('e').value+'\nContingency: '+$('c').value+'%\nPayment fee: '+$('f').value+'%\n\nPlanning estimate only; taxes and fixed fees excluded.';const a=document.createElement('a'),url=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.href=url;a.download='marginpilot-estimate.txt';a.click();URL.revokeObjectURL(url)});calc();
 </script>
