@@ -1,0 +1,47 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOVAL Crypto Live</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:32px 16px;background:#0b1015;color:#edf5ff;font:15px/1.5 system-ui;max-width:1300px}
+header,article>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{margin-bottom:18px}b{font-size:19px;letter-spacing:1px}em,.up{color:#56ebba;font-style:normal}small,footer,span{color:#9cabbd;font-size:13px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}
+article{border-radius:18px;background:#131c26;border:1px solid #263444;padding:18px;font-variant-numeric:tabular-nums}
+h1{font-size:32px;letter-spacing:-1px;margin:12px 0}h2{margin:0;font-size:18px}
+hr{border:0;border-top:1px solid #293745;margin:16px 0}
+.down{color:#ff8596}table{width:100%;text-align:right;font-size:14px}td:first-child,th:first-child{text-align:left}th{font-weight:400;color:#9cabbd}footer{max-width:830px;margin-top:22px}a{color:#56ebba}article>div{padding:3px 0}
+</style>
+<header><b>KOVAL / CRYPTO <em>LIVE</em></b><small>BYBIT · USDT PERPETUAL · КИЕВ</small></header>
+<main>Подключение к бирже…</main>
+<footer>Панель запрашивает данные каждые 2 секунды. Время рядом с парой — последнее сообщение тикера по Киеву. При задержке от 15 секунд котировки скрываются.
+<p>CVD за последние 15 минут — объём рыночных покупок минус продажи в монетах. Суммы ликвидаций приблизительные, по цене банкротства. После разрыва соединения отсчёт начинается заново. Индикаторы рассчитаны по закрытым свечам. Прочерк означает, что данных пока нет.</p>
+<a href="/api/live">Открыть данные JSON</a></footer>
+<script>
+const main=document.querySelector('main')
+const fmt=(v,n=2)=>v==null||v===''||!Number.isFinite(+v)?'—':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:n})
+const pct=v=>v==null?'—':fmt(v*100,5)+'%'
+const time=v=>v?new Date(v).toLocaleTimeString('ru-RU',{timeZone:'Europe/Kyiv'}):'—'
+const row=(k,v)=>'<div><span>'+k+'</span>'+v+'</div>'
+const color=v=>v<0?'down':'up'
+function card({symbol,live,at,ticker:t,flow:f,candles:c}){
+ const unit=symbol.slice(0,-4)
+ let body='<div><h2>'+unit+'<span> / USDT</span></h2>'+(live?'<small class="up">● '+time(at)+'</small>':'<small class="down">Нет потока · '+time(at)+'</small>')+'</div>'
+ if(live){
+ body+='<div><h1>'+fmt(t.lastPrice,5)+'</h1><strong class="'+color(t.price24hPcnt)+'">'+pct(t.price24hPcnt)+' · 24 ч</strong></div>'
+ body+=row('Маркировка',fmt(t.markPrice,5))+row('Индекс',fmt(t.indexPrice,5))+row('Мин. / макс. 24 ч',fmt(t.lowPrice24h,4)+' / '+fmt(t.highPrice24h,4))+row('Объём 24 ч · '+unit,fmt(t.volume24h))+row('Оборот 24 ч · $',fmt(t.turnover24h,0))+row('Открытый интерес · '+unit,fmt(t.openInterest))+row('OI · $',fmt(t.openInterestValue,0))+row('Фандинг',pct(t.fundingRate))+'<hr>'
+ body+=row('Окно потока',Math.floor(f.seconds/60)+' мин '+f.seconds%60+' с')+row('CVD · '+unit,'<strong class="'+color(f.cvd)+'">'+fmt(f.cvd,4)+'</strong>')+row('Покупки / продажи',fmt(f.buy)+' / '+fmt(f.sell))+row('Ликвидации лонгов · $',fmt(f.long))+row('Ликвидации шортов · $',fmt(f.short))
+ }
+ return '<article>'+body+'<hr><table><tr><th>Период</th><th>RSI 14</th><th>%R 14</th><th>%R 20</th></tr>'+['15','60','240','D'].map((k,i)=>'<tr><td>'+['15м','1ч','4ч','1д'][i]+'</td>'+['rsi14','wr14','wr20'].map(x=>'<td>'+fmt(c[k]?.[x],1)+'</td>').join('')+'</tr>').join('')+'</table></article>'
+}
+async function poll(){
+ try{
+ const r=await fetch('/api/live',{cache:'no-store',signal:AbortSignal.timeout(8000)})
+ const j=await r.json()
+ if(Math.abs(Date.now()-j.now)>15000)throw Error()
+ main.innerHTML=j.markets.map(card).join('')
+ }catch{main.textContent='Нет свежих данных. Проверьте подключение и время на устройстве. Повторяем запрос…'}
+ setTimeout(poll,2000)
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)main.textContent='Обновляем данные…'})
+poll()
+</script></html>
