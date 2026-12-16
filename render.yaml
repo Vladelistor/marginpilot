@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: koval-crypto-live
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: koval-crypto-live
+    rootDir: live
+    buildCommand: node server.mjs --test
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.14.0"
