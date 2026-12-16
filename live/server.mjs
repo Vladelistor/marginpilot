@@ -47,6 +47,39 @@ function connect(){
     retry=Math.min(30000,retry*2)
   }
 }
+const bars={},oi={}
+function scan(a,now){
+  const step=900000,end=Math.floor(now/step)*step
+  if(!a||a.length<25||a.slice(-25).some((r,i)=>r[0]!==end-(25-i)*step||!r.every(Number.isFinite)))return null
+  return a.slice(-4).map(([start,open,high,low,close,volume],i)=>{
+    const before=a.slice(a.length-24+i,a.length-4+i)
+    const resistance=Math.max(...before.map(r=>r[2])),support=Math.min(...before.map(r=>r[3]))
+    const avg=before.reduce((n,r)=>n+r[5],0)/20
+    const volumeRatio=avg>0?volume/avg:null
+    const direction=close>resistance?'up':close<support?'down':null
+    const prev=before.at(-1),earlier=a.slice(a.length-25+i,a.length-5+i)
+    const r=Math.max(...earlier.map(b=>b[2])),s=Math.min(...earlier.map(b=>b[3]))
+    const retest=prev[4]>r&&low<=r&&close>r?{side:'up',level:r}:prev[4]<s&&high>=s&&close<s?{side:'down',level:s}:null
+    return {start,open,high,low,close,volume,support,resistance,volumeRatio,direction,highVolumeBreak:!!direction&&volumeRatio>=1.5,retest}
+  })
+}
+async function refreshOI(s){
+ try{
+ const res=await fetch('https://api.bybit.com/v5/market/open-interest?category=linear&symbol='+s+'&intervalTime=15min&limit=4',{signal:AbortSignal.timeout(8000)})
+ const j=await res.json()
+ if(j.retCode)return
+ const [b,a]=j.result.list.map(x=>({at:+x.timestamp,value:+x.openInterest})).sort((x,y)=>y.at-x.at)
+ if(b.at-a.at===900000&&a.value>0&&b.value>0&&b.at<=j.time)oi[s]={a,b,pct:100*(b.value/a.value-1)}
+ }catch{}
+}
+function signals(){
+ const {now,markets,source}=snapshot()
+ return {now,source,markets:markets.map(({symbol,live,at,ticker,flow,candles})=>({
+ symbol,live,at,last:ticker?.lastPrice,mark:ticker?.markPrice,index:ticker?.indexPrice,oi:ticker?.openInterest,funding:ticker?.fundingRate,flow,
+ oi15:oi[symbol]?.b.at<=now&&now-oi[symbol].b.at<1200000?oi[symbol]:null,
+ bars15:scan(bars[symbol],now),h1:candles['60'],h4:candles['240']
+ }))}
+}
 function indicators(rows,now,frame){
   const a=rows.filter(r=>+r[0]+(frame==='D'?1440:+frame)*60000<=now).reverse()
   if(a.length<21)throw Error('short history')
@@ -70,6 +103,7 @@ async function refresh(s,f){
     if(!r.ok)throw Error('HTTP '+r.status)
     const j=await r.json()
     if(j.retCode)throw Error(j.retMsg)
+    if(f==='15')bars[s]=j.result.list.filter(r=>+r[0]+900000<=j.time).slice(0,25).reverse().map(r=>r.slice(0,6).map(Number))
     ;(history[s]??={})[f]=indicators(j.result.list,j.time,f)
   }catch(e){if(f==='15')console.warn(s,e.message)}
 }
@@ -103,6 +137,15 @@ if(process.argv.includes('--test')){
   state.HYPEUSDT.at-=16000
   assert.equal(snapshot().markets[0].ticker,null)
   assert.equal(indicators(Array.from({length:30},(_,i)=>[i,0,i+1,i-1,i,1]).reverse(),ts,'15').rsi14,100)
+  const rows=Array.from({length:25},(_,i)=>[i*900000,10,11,9,10,100])
+  rows[23]=[23*900000,10,13,10,12,160]
+  rows[24]=[24*900000,12,12,11,12,90]
+  assert.ok(scan(rows,25*900000).at(-2).highVolumeBreak)
+  assert.equal(scan(rows,25*900000).at(-1).retest.level,11)
+  assert.equal(scan(rows,26*900000),null)
+  rows[23]=[23*900000,10,10,7,8,180]
+  rows[24]=[24*900000,8,9,7,8,90]
+  assert.equal(scan(rows,25*900000).at(-1).retest.side,'down')
   console.log('ok')
 }else{
   const html=readFileSync(new URL('./index.html',import.meta.url))
@@ -111,6 +154,7 @@ if(process.argv.includes('--test')){
     res.setHeader('Cache-Control','no-store')
     if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}
     if(path==='/healthz')return res.end('ok')
+    if(path==='/api/signals'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(signals()))}
     if(path==='/api/live'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(snapshot()))}
     res.writeHead(404);res.end()
   }).listen(process.env.PORT||10000,'0.0.0.0')
@@ -119,7 +163,7 @@ if(process.argv.includes('--test')){
     if(Date.now()-last>30000)ws.close()
     else if(ws.readyState===1)ws.send('{"op":"ping"}')
   },15000)
-  function update(){for(const s of pairs)for(const f of frames)refresh(s,f)}
+  function update(){pairs.forEach(refreshOI);for(const s of pairs)for(const f of frames)refresh(s,f)}
   update()
   setInterval(update,60000)
   setInterval(()=>{const {markets}=snapshot();console.log('feed',markets.map(m=>[m.symbol,m.at,m.ticker?.lastPrice,Object.keys(m.candles).length,m.flow?.seconds]))},30000)
