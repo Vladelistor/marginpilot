@@ -1,3 +1,4 @@
+import {createPaperEngine,telegramNotifier} from './paper-engine.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 const pairs=['HYPEUSDT','BTCUSDT','ETHUSDT']
@@ -47,6 +48,7 @@ function connect(){
     retry=Math.min(30000,retry*2)
   }
 }
+const paper=createPaperEngine({notify:async message=>{try{await telegramNotifier()(message)}catch(e){console.error('Telegram notify:',e.message)}}})
 const bars={},oi={}
 function scan(a,now){
   const step=900000,end=Math.floor(now/step)*step
@@ -146,6 +148,19 @@ if(process.argv.includes('--test')){
   rows[23]=[23*900000,10,10,7,8,180]
   rows[24]=[24*900000,8,9,7,8,90]
   assert.equal(scan(rows,25*900000).at(-1).retest.side,'down')
+  const {validateProposal}=await import('./paper-risk.mjs')
+  assert.equal(validateProposal({side:'Buy',entry:10,stop:9.9,quantity:1}).accepted,true)
+  assert.equal(validateProposal({side:'Buy',entry:10,stop:9,quantity:1}).accepted,false)
+  const notes=[]
+  const engine=createPaperEngine({notify:async x=>notes.push(x),now:()=>Date.parse('2026-12-17T12:00:00Z')})
+  const bar={start:1,highVolumeBreak:true,direction:'up',support:9.9,resistance:10.1}
+  const market={symbol:'HYPEUSDT',live:true,last:'10',bars15:[bar],oi15:{pct:1}}
+  await engine.update({markets:[market]})
+  assert.equal(engine.state.position?.side,'Buy')
+  await engine.update({markets:[{...market,last:'9.8'}]})
+  assert.equal(engine.state.position,null)
+  assert.equal(engine.state.trades.length,1)
+  assert.equal(notes.length,2)
   console.log('ok')
 }else{
   const html=readFileSync(new URL('./index.html',import.meta.url))
@@ -155,6 +170,7 @@ if(process.argv.includes('--test')){
     if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}
     if(path==='/healthz')return res.end('ok')
     if(path==='/api/signals'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(signals()))}
+    if(path==='/api/paper'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(paper.state))}
     if(path==='/api/live'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(snapshot()))}
     res.writeHead(404);res.end()
   }).listen(process.env.PORT||10000,'0.0.0.0')
@@ -166,5 +182,6 @@ if(process.argv.includes('--test')){
   function update(){pairs.forEach(refreshOI);for(const s of pairs)for(const f of frames)refresh(s,f)}
   update()
   setInterval(update,60000)
+  setInterval(()=>paper.update(signals()).catch(e=>console.error('Paper update:',e.message)),15000)
   setInterval(()=>{const {markets}=snapshot();console.log('feed',markets.map(m=>[m.symbol,m.at,m.ticker?.lastPrice,Object.keys(m.candles).length,m.flow?.seconds]))},30000)
 }
