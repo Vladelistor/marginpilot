@@ -1,3 +1,4 @@
+import {createPaperEngine,telegramNotifier} from './paper-engine.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 const pairs=['HYPEUSDT','BTCUSDT','ETHUSDT']
@@ -47,6 +48,7 @@ function connect(){
     retry=Math.min(30000,retry*2)
   }
 }
+const paper=createPaperEngine({notify:async message=>{try{await telegramNotifier()(message)}catch(e){console.error('Telegram notify:',e.message)}}})
 const bars={},oi={}
 function scan(a,now){
   const step=900000,end=Math.floor(now/step)*step
@@ -155,6 +157,7 @@ if(process.argv.includes('--test')){
     if(path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html)}
     if(path==='/healthz')return res.end('ok')
     if(path==='/api/signals'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(signals()))}
+    if(path==='/api/paper'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(paper.state))}
     if(path==='/api/live'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(snapshot()))}
     res.writeHead(404);res.end()
   }).listen(process.env.PORT||10000,'0.0.0.0')
@@ -166,5 +169,6 @@ if(process.argv.includes('--test')){
   function update(){pairs.forEach(refreshOI);for(const s of pairs)for(const f of frames)refresh(s,f)}
   update()
   setInterval(update,60000)
+  setInterval(()=>paper.update(signals()).catch(e=>console.error('Paper update:',e.message)),15000)
   setInterval(()=>{const {markets}=snapshot();console.log('feed',markets.map(m=>[m.symbol,m.at,m.ticker?.lastPrice,Object.keys(m.candles).length,m.flow?.seconds]))},30000)
 }
